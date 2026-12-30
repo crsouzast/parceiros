@@ -2,21 +2,22 @@
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Entrar no painel</title>
 <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f5fa;color:#14213d;font:16px/1.45 "Segoe UI",system-ui,sans-serif;padding:20px}
 form{width:min(420px,100%);background:#fff;border:1px solid #d9dfeb;border-radius:8px;overflow:hidden}h1{margin:0;background:#1c4fc0;color:#fff;font-size:21px;font-weight:600;padding:18px 24px}
-.c{padding:20px 24px 24px;display:grid;gap:14px}label{color:#56627a;font-size:14px}label.k{display:grid;gap:4px}input[type=password]{font:inherit;color:#14213d;border:1px solid #b9c3d6;border-radius:6px;padding:10px;width:100%}
+.c{padding:20px 24px 24px;display:grid;gap:14px}label{color:#56627a;font-size:14px}label.k{display:grid;gap:4px}input[type=email],input[type=password]{font:inherit;color:#14213d;border:1px solid #b9c3d6;border-radius:6px;padding:10px;width:100%}
 button{font:inherit;background:#1c4fc0;color:#fff;border:0;border-radius:6px;padding:11px;cursor:pointer}button:hover{background:#0b2f7d}button:disabled{opacity:.6}:focus-visible{outline:3px solid #7da2f5;outline-offset:2px}
 .e{margin:0;background:#fdeae8;color:#b3261e;padding:9px 12px;border-radius:6px;font-size:14px}</style></head>
-<body><form id="f"><h1>Painel restrito</h1><div class="c"><p class="e" id="e" role="alert" hidden></p><label class="k">Chave de acesso do GitHub<input type="password" id="k" autocomplete="off" required></label><label><input type="checkbox" id="l" checked> Lembrar neste computador</label><button id="b">Entrar</button></div></form>
+<body><form id="f"><h1>Painel restrito</h1><div class="c"><p class="e" id="e" role="alert" hidden></p><label class="k">E-mail<input type="email" id="m" autocomplete="username" required></label><label class="k">Senha<input type="password" id="k" autocomplete="current-password" required></label><label><input type="checkbox" id="l" checked> Lembrar neste computador</label><button id="b">Entrar</button></div></form>
 <script>(()=>{
-// Esta página não traz nenhum dado. O painel fica no repositório privado e só abre com a chave da dona da conta.
-const URLP="https://api.github.com/repos/crsouzast/PAINEL-PARCEIROS/contents/painel-parceiros.html",CK="parceiros-chave",$=i=>document.getElementById(i);
+// Os dados em dados.json estão criptografados (AES-256). Só abrem com o e-mail e a senha certos.
+const CK="parceiros-sessao",$=i=>document.getElementById(i),de=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),em=u=>btoa(String.fromCharCode(...u));
 const erro=t=>{$("e").textContent=t;$("e").hidden=!t;$("b").disabled=false;$("b").textContent="Entrar"};
-async function entra(k,lembra){
+async function abre(faz,lembra,guardada){
  $("b").disabled=true;$("b").textContent="Entrando...";
- let r;try{r=await fetch(URLP,{cache:"no-store",headers:{Authorization:"Bearer "+k,Accept:"application/vnd.github.raw+json"}})}catch(x){return erro("Não consegui falar com o GitHub. Confira a internet e tente de novo.")}
- if(!r.ok){if(r.status==401)try{localStorage.removeItem(CK)}catch(x){}return erro([401,403,404].includes(r.status)?"Chave inválida, vencida ou sem acesso a este painel.":"O GitHub não respondeu. Tente de novo em alguns minutos.")}
- const h=await r.text();if(!h.includes("<!--SAIR-->"))return erro("O painel veio incompleto. Tente de novo.");
- if(lembra)try{localStorage.setItem(CK,k)}catch(x){}
- document.open();document.write(h.replace("<!--SAIR-->",'<button class="b" style="color:#1c4fc0" onclick="localStorage.removeItem(\'parceiros-chave\');location.reload()">Sair</button>'));document.close()}
-$("f").addEventListener("submit",ev=>{ev.preventDefault();erro("");entra($("k").value.trim(),$("l").checked)});
-let g="";try{g=localStorage.getItem(CK)||""}catch(x){}if(g)entra(g,true);
+ let d;try{const r=await fetch("dados.json",{cache:"no-store"});if(!r.ok)throw 0;d=await r.json()}catch(x){return erro("Não consegui carregar o painel. Confira a internet e tente de novo.")}
+ let h,bruta;try{bruta=await faz(d);const k=await crypto.subtle.importKey("raw",bruta,"AES-GCM",false,["decrypt"]);h=new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:de(d.iv)},k,de(d.dados)))}
+ catch(x){try{localStorage.removeItem(CK)}catch(y){}return erro(guardada?"Entre de novo com o seu e-mail e a sua senha.":"E-mail ou senha incorretos.")}
+ try{lembra?localStorage.setItem(CK,em(bruta)):localStorage.removeItem(CK)}catch(x){}
+ document.open();document.write(h.replace("<!--SAIR-->",'<button class="b" style="color:#1c4fc0" onclick="localStorage.removeItem(\'parceiros-sessao\');location.reload()">Sair</button>'));document.close()}
+$("f").addEventListener("submit",ev=>{ev.preventDefault();erro("");const t=$("m").value.trim().toLowerCase()+"\n"+$("k").value.trim();
+ abre(async d=>{const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(t),"PBKDF2",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:de(d.sal),iterations:d.voltas},k,256))},$("l").checked)});
+let g="";try{g=localStorage.getItem(CK)||"";localStorage.removeItem("parceiros-chave")}catch(x){}if(g)abre(async()=>de(g),true,true);
 })()</script></body></html>
